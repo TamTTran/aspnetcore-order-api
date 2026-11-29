@@ -1,0 +1,25 @@
+# API + SQL Server. Start with:  docker compose up --build
+# Swagger: http://localhost:8080/swagger
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD:-Local_Dev_Only_123!}"
+    ports:
+      - "1433:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: "Server=db;Database=OrderDb;User Id=sa;Password=${SA_PASSWORD:-Local_Dev_Only_123!};TrustServerCertificate=True"
+      Jwt__Key: "${JWT_KEY:-dev-only-signing-key-change-me-0123456789abcdef}"
+    ports:
+      - "8080:8080"

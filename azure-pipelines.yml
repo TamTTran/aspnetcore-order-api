@@ -1,0 +1,52 @@
+# Azure DevOps: build -> test -> docker image
+trigger:
+  branches:
+    include: [ main ]
+
+pr:
+  branches:
+    include: [ main ]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  buildConfiguration: Release
+  imageName: order-api
+
+stages:
+  - stage: Build
+    jobs:
+      - job: BuildAndTest
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: sdk
+              version: 8.0.x
+
+          - script: dotnet restore OrderApi.sln
+            displayName: Restore
+
+          - script: dotnet build OrderApi.sln -c $(buildConfiguration) --no-restore
+            displayName: Build
+
+          - script: dotnet test OrderApi.sln -c $(buildConfiguration) --no-build --logger trx --collect "XPlat Code Coverage"
+            displayName: Test
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '**/*.trx'
+
+  - stage: Image
+    dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Docker
+        steps:
+          - script: docker build -t $(imageName):$(Build.BuildId) .
+            displayName: Docker build
+          # Push step goes here once a container registry service connection exists, e.g.:
+          # - task: Docker@2
+          #   inputs: { command: push, containerRegistry: 'my-acr', repository: $(imageName), tags: $(Build.BuildId) }
